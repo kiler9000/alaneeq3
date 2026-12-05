@@ -2,7 +2,7 @@ importScripts("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js
 importScripts("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js");
 
 firebase.initializeApp({
-  apiKey: "AIzaSyCd0DTSFfJfKV1gm1QO1rEN6kdvY1kZGGY",
+  apiKey: "AIzaSyCdODTSFfJfKV1gm1QO1rEN6kdvY1kZGGY",
   authDomain: "taskaty-3bf30.firebaseapp.com",
   projectId: "taskaty-3bf30",
   storageBucket: "taskaty-3bf30.firebasestorage.app",
