@@ -138,6 +138,8 @@ async function enableWebPush(){
     const token = await msg.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
     if(token && user?.name){
       await db.collection("employees").doc(user.name).update({ webFcmToken: token });
+      localStorage.setItem("alaneeq_push_ok", "1");
+      render();
       alert("تم تفعيل إشعارات الآيفون بنجاح ✔");
     }
   }catch(e){ alert("تعذر التفعيل: " + e.message); }
@@ -174,7 +176,9 @@ function tabsHtml(a){const t=(k,x)=>`<button class="${a==k?"on":""}" onclick="go
 
 function stCard(){
   const e=me();if(!e)return"";
-  return`<div class="card"><div class="row"><div><b>إشعارات الآيفون والويب</b><div class="mut">فعّل الإشعارات لتصلك المهام حتى في الخلفية</div></div><button onclick="enableWebPush()">تفعيل</button></div></div><div class="card"><div class="row"><div><b>حالتي: ${e.onDuty?"ON — داخل العمل":"OFF — خارج العمل"}</b><div class="mut">${e.onDuty?(active(e)?"ضمن ساعات الدوام":"خارج ساعات الدوام الآن"):"إجازة: لا استقطاع"} · الدوام ${e.shiftFrom} – ${e.shiftTo}</div></div><button onclick="togOn()">${e.onDuty?"OFF":"ON"}</button></div></div>`;
+  const hidePush=localStorage.getItem("alaneeq_push_ok")==="1"||(typeof Notification!=="undefined"&&Notification.permission==="granted"&&!!e.webFcmToken);
+  const pushBox=hidePush?"":`<div class="card"><div class="row"><div><b>إشعارات الآيفون والويب</b><div class="mut">فعّل الإشعارات لتصلك المهام حتى في الخلفية</div></div><button onclick="enableWebPush()">تفعيل</button></div></div>`;
+  return pushBox+`<div class="card"><div class="row"><div><b>حالتي: ${e.onDuty?"ON — داخل العمل":"OFF — خارج العمل"}</b><div class="mut">${e.onDuty?(active(e)?"ضمن ساعات الدوام":"خارج ساعات الدوام الآن"):"إجازة: لا استقطاع"} · الدوام ${e.shiftFrom} – ${e.shiftTo}</div></div><button onclick="togOn()">${e.onDuty?"OFF":"ON"}</button></div></div>`;
 }
 async function togOn(){
   playClick();const e=me();if(!e)return;
