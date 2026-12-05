@@ -48,6 +48,18 @@ export async function POST(request) {
       data: {
         title: title || "مهمة جديدة — الأنيق",
         body: body || "تم إسناد مهمة جديدة لك"
+      },
+      android: {
+        priority: "high",
+        notification: { sound: "default" }
+      },
+      apns: {
+        payload: {
+          aps: { sound: "default" }
+        }
+      },
+      webpush: {
+        headers: { Urgency: "high" }
       }
     });
 
