@@ -251,6 +251,7 @@ async function addTask(){
     name:n,phone:p,addr:ad,desc:$("d").value.trim(),emp,stage:0,acceptedAt:0,
     dk:eObj?active(eObj):false,feeAmount:parseFloat($("fee").value)||0,collectedAmount:0,comments:[]
   });
+  fetch("https://alaneeq3.vercel.app/api/notify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({empName:emp,title:"مهمة جديدة — الأنيق",body:n+" | "+ad})}).catch(()=>{});
   go("list");
 }
 function renderDetail(){
