@@ -22,19 +22,30 @@ export function OPTIONS() {
 
 export async function POST(request) {
   try {
-    const { empName, title, body } = await request.json();
-    if (!empName) {
-      return Response.json({ error: "empName required" }, { status: 400, headers: corsHeaders });
-    }
-
+    const { empName, broadcast, title, body } = await request.json();
     const { db, messaging } = getAdmin();
-    const doc = await db.collection("employees").doc(empName).get();
-    if (!doc.exists) {
-      return Response.json({ sent: 0, reason: "employee not found" }, { headers: corsHeaders });
+
+    let tokens = [];
+    if (broadcast) {
+      const snap = await db.collection("employees").get();
+      snap.forEach((doc) => {
+        const d = doc.data();
+        if (d.fcmToken) tokens.push(d.fcmToken);
+        if (d.webFcmToken) tokens.push(d.webFcmToken);
+      });
+    } else {
+      if (!empName) {
+        return Response.json({ error: "empName required" }, { status: 400, headers: corsHeaders });
+      }
+      const doc = await db.collection("employees").doc(empName).get();
+      if (!doc.exists) {
+        return Response.json({ sent: 0, reason: "employee not found" }, { headers: corsHeaders });
+      }
+      const d = doc.data();
+      tokens = [d.fcmToken, d.webFcmToken].filter(Boolean);
     }
 
-    const data = doc.data();
-    const tokens = [data.fcmToken, data.webFcmToken].filter(Boolean);
+    tokens = [...new Set(tokens)];
     if (!tokens.length) {
       return Response.json({ sent: 0, reason: "no tokens" }, { headers: corsHeaders });
     }
