@@ -14,7 +14,8 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage((payload) => {
   const title = payload.notification?.title || "مهمة جديدة – الأنيق";
   const options = {
-    body: payload.notification?.body || "لديك مهمة صيانة جديدة"
+    body: payload.notification?.body || "لديك مهمة صيانة جديدة",
+    silent: false
   };
   self.registration.showNotification(title, options);
 });
