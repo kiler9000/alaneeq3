@@ -160,7 +160,7 @@ const LOGO='<svg class="lg" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/sv
 const ST=["جديدة","تم القبول","في الطريق","جاري العمل","تمت المهمة"];
 const NEXT=["قبول المهمة","في الطريق","جاري العمل","تمت المهمة"];
 
-let emps=[], tasks=[], ann=[], cpass=null, am="emp", user=null, view="list", cur=null;
+let emps=[], tasks=[], ann=[], cpass=null, am="emp", user=null, view="list", cur=null, q="", flt="all";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const mny=x=>Math.round(x||0).toLocaleString("en")+" د.ع";
@@ -169,7 +169,8 @@ async function hash(t){const b=await crypto.subtle.digest("SHA-256",new TextEnco
 function tm(v){const a=String(v||"08:00").split(":");return (+a[0])*60+(+a[1]||0)}
 function active(e){if(!e.onDuty)return false;const d=new Date(),m=d.getHours()*60+d.getMinutes(),f=tm(e.shiftFrom),t=tm(e.shiftTo);return f<=t?(m>=f&&m<t):(m>=f||m<t)}
 function me(){return emps.find(x=>x.name==user?.name)}
-function ded(e){let d=[],tot=0;tasks.forEach(t=>{if(t.emp!=e.name||!t.dk)return;const end=t.acceptedAt||(t.stage>0?t.id:Date.now()),h=Math.floor((end-t.id)/3600000);if(h>=1){const a=h*(e.ratePerHour||0);tot+=a;d.push({t,h,a})}});return{d,tot}}
+function empCol(e){const s=e.settledAt||0;return tasks.filter(t=>t.emp==e.name&&t.id>s).reduce((sum,t)=>sum+(t.collectedAmount||0),0)}
+function ded(e){const s=e.settledAt||0;let d=[],tot=0;tasks.forEach(t=>{if(t.emp!=e.name||!t.dk||t.id<=s)return;const end=t.acceptedAt||(t.stage>0?t.id:Date.now()),h=Math.floor((end-t.id)/3600000);if(h>=1){const a=h*(e.ratePerHour||0);tot+=a;d.push({t,h,a})}});return{d,tot}}
 function dedList(d){return d.d.map(x=>`<div class="cm">${esc(x.t.name)} — تأخير ${x.h} ساعة — <b class="neg">-${mny(x.a)}</b></div>`).join("")||'<div class="mut">لا توجد استقطاعات ✓</div>'}
 function wn(t){if(user.role!="emp"||t.stage||!t.dk)return"";const m=60-Math.floor((Date.now()-t.id)/60000);return`<div class="mut" style="color:var(--warn)">${m>0?"⏱ باقي "+m+" دقيقة للرد قبل الاستقطاع":"⚠️ تأخرت بالرد: يتم الاستقطاع"}</div>`}
 function tabsHtml(a){const t=(k,x)=>`<button class="${a==k?"on":""}" onclick="go('${k}')">${x}</button>`;return`<div class="tabs">${t("list","المهام")}${user.role=="company"?t("staff","الموظفون"):t("pay","راتبي")}</div>`}
@@ -201,19 +202,35 @@ function render(){
   if(view=="pay")return rPay();
   if(view=="new")return renderNew();
   if(view=="detail")return renderDetail();
-  const l=user.role=="company"?tasks:tasks.filter(t=>t.emp==user.name);
+  const base=user.role=="company"?tasks:tasks.filter(t=>t.emp==user.name);
   let h=tabsHtml("list")+(user.role=="emp"?stCard():"");
   if(user.role=="company"){
     const c=f=>tasks.filter(f).length;
     h+=`<div class="stats"><div class="stat"><b>${c(t=>t.stage==0)}</b><span>جديدة</span></div><div class="stat"><b>${c(t=>t.stage>0&&t.stage<4)}</b><span>قيد التنفيذ</span></div><div class="stat"><b>${c(t=>t.stage==4)}</b><span>مكتملة</span></div></div>`;
   }
-  if(!l.length)h+='<div class="empty">لا توجد مهام</div>';
-  l.slice().sort((a,b)=>b.id-a.id).forEach(t=>{
-    const fee=(t.feeAmount>0||t.collectedAmount>0)?`<div class="mut" style="color:var(--pri)">💵 المطلوب: ${mny(t.feeAmount)} · المستلم: ${mny(t.collectedAmount)}</div>`:"";
-    h+=`<div class="card tc" onclick="go('detail',${t.id})"><div class="row"><b>${esc(t.name)}</b><span class="badge s${t.stage}">${ST[t.stage]}</span></div><div class="mut">📍 ${esc(t.addr)}</div><div class="mut">${user.role=="company"?"👷 "+esc(t.emp):"📞 "+esc(t.phone)}</div>${fee}${wn(t)}</div>`;
-  });
+  const fb=(k,tx)=>`<button class="${flt==k?"on":""}" onclick="playClick();flt='${k}';render()">${tx}</button>`;
+  h+=`<input id="srch" value="${esc(q)}" oninput="q=this.value;renderListOnly()" placeholder="🔍 بحث بالاسم أو الهاتف أو العنوان..."><div class="tabs">${fb("all","الكل")}${fb("act","جارية")}${fb("done","مكتملة")}</div><div id="tlist">${buildTaskCards(base)}</div>`;
   if(user.role=="company")h+='<button class="fab" onclick="go(\'new\')">＋ مهمة جديدة</button>';
   $("app").innerHTML=h;
+}
+function buildTaskCards(base){
+  const ql=q.trim().toLowerCase();
+  const l=base.filter(t=>{
+    if(flt=="act"&&t.stage==4)return false;
+    if(flt=="done"&&t.stage!=4)return false;
+    if(ql&&!(t.name+" "+t.phone+" "+t.addr+" "+t.emp).toLowerCase().includes(ql))return false;
+    return true;
+  });
+  if(!l.length)return'<div class="empty">لا توجد مهام</div>';
+  return l.slice().sort((a,b)=>b.id-a.id).map(t=>{
+    const fee=(t.feeAmount>0||t.collectedAmount>0)?`<div class="mut" style="color:var(--pri)">💵 المطلوب: ${mny(t.feeAmount)} · المستلم: ${mny(t.collectedAmount)}</div>`:"";
+    return`<div class="card tc" onclick="go('detail',${t.id})"><div class="row"><b>${esc(t.name)}</b><span class="badge s${t.stage}">${ST[t.stage]}</span></div><div class="mut">📍 ${esc(t.addr)}</div><div class="mut">${user.role=="company"?"👷 "+esc(t.emp):"📞 "+esc(t.phone)}</div>${fee}${wn(t)}</div>`;
+  }).join("");
+}
+function renderListOnly(){
+  const el=$("tlist");if(!el)return;
+  const base=user.role=="company"?tasks:tasks.filter(t=>t.emp==user.name);
+  el.innerHTML=buildTaskCards(base);
 }
 function renderAuth(){
   const co=am=="co",reg=am=="reg";
@@ -263,9 +280,11 @@ function renderDetail(){
   let h=`<button class="sec" onclick="go('list')" style="margin-bottom:12px">← رجوع</button><div class="card"><div class="row"><b>${esc(t.name)}</b><span class="badge s${t.stage}">${ST[t.stage]}</span></div>`;
   h+='<div class="steps">'+[1,2,3,4].map(i=>`<div class="sp${t.stage>=i?" on":""}"><i></i>${ST[i]}</div>`).join("")+'</div>';
   h+=`<p>📞 <a href="tel:${esc(t.phone)}">${esc(t.phone)}</a></p><p>📍 ${esc(t.addr)} — <a target="_blank" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(t.addr)}">الخريطة</a></p>`;
+  if(t.gps)h+=`<p>🛰️ <a target="_blank" href="https://www.google.com/maps?q=${encodeURIComponent(t.gps)}">موقع الزيارة المسجل (GPS)</a></p>`;
   if(t.desc)h+=`<p>🔧 ${esc(t.desc)}</p>`;
   h+=`<p class="mut">الموظف: ${esc(t.emp)}</p>`;
   if(user.role=="company")h+=`<button class="danger" onclick="delTask(${t.id},this)">🗑 حذف المهمة</button>`;
+  if(user.role=="emp")h+=`<button class="sec" style="width:100%;margin-top:8px" onclick="saveGps(${t.id},this)">📍 تسجيل موقعي الحالي (GPS)</button>`;
   if(user.role=="emp"&&t.stage<4)h+=`<button style="width:100%;margin-top:8px" onclick="step(${t.id})">${NEXT[t.stage]}</button>`;
   h+=`</div><div class="card"><b>💵 أجور الصيانة والمبلغ المستلم</b><div class="stats" style="margin:10px 0"><div class="stat"><b>${mny(t.feeAmount)}</b><span>المحدد من الشركة</span></div><div class="stat"><b>${mny(t.collectedAmount)}</b><span>المستلم من المشترك</span></div></div>`;
   if(user.role=="company")h+=`<label>تعديل المبلغ المطلوب (د.ع)</label><input id="famt" type="number" value="${t.feeAmount||0}"><button onclick="saveFee(${t.id},'feeAmount','famt')">حفظ المبلغ المطلوب</button>`;
@@ -274,24 +293,26 @@ function renderDetail(){
   $("app").innerHTML=h;
 }
 async function saveFee(id,field,inpId){playClick();const v=parseFloat($(inpId).value)||0;await db.collection("tasks").doc(String(id)).update({[field]:v})}
+function saveGps(id,b){playClick();if(!navigator.geolocation){alert("المتصفح لا يدعم GPS");return}b.textContent="جاري تحديد الموقع...";navigator.geolocation.getCurrentPosition(async pos=>{const gps=pos.coords.latitude.toFixed(6)+","+pos.coords.longitude.toFixed(6);await db.collection("tasks").doc(String(id)).update({gps});b.textContent="تم حفظ الموقع ✔"},err=>{alert("تعذر تحديد الموقع: "+err.message);b.textContent="📍 تسجيل موقعي الحالي (GPS)"},{enableHighAccuracy:true,timeout:10000})}
 async function step(id){playClick();const t=tasks.find(x=>x.id==id);if(t&&t.stage<4){const u={stage:t.stage+1};if(t.stage==0)u.acceptedAt=Date.now();await db.collection("tasks").doc(String(id)).update(u)}}
 async function delTask(id,b){playClick();if(!b.dataset.c){b.dataset.c=1;b.textContent="اضغط مرة ثانية للتأكيد";return}await db.collection("tasks").doc(String(id)).delete();go("list")}
 async function addCm(id){playClick();const v=$("c").value.trim();if(!v)return;const t=tasks.find(x=>x.id==id);const cm=[...(t.comments||[]),{by:user.role=="company"?"الشركة":user.name,text:v}];await db.collection("tasks").doc(String(id)).update({comments:cm})}
 
 function rStaff(){
   let h=tabsHtml("staff");if(!emps.length)h+='<div class="empty">لا يوجد موظفون مسجلون بعد</div>';
-  emps.forEach((e,i)=>{const d=ded(e),ac=active(e),col=tasks.filter(t=>t.emp==e.name).reduce((s,t)=>s+(t.collectedAmount||0),0);
+  emps.forEach((e,i)=>{const d=ded(e),ac=active(e),col=empCol(e);
   h+=`<div class="card tc" onclick="go('sedit',${i+1})"><div class="row"><b>${esc(e.name)}</b><span class="badge ${ac?"s4":"s1"}">${e.onDuty?"ON":"OFF"}</span></div><div class="mut">🕘 ${e.shiftFrom} – ${e.shiftTo}</div><div class="mut">💰 ${mny(e.salary)} · استقطاع: <span class="neg">${mny(d.tot)}</span> · الباقي: ${mny(Math.max(0,(e.salary||0)-d.tot))}</div><div class="mut" style="color:var(--pri)">💵 محصّل: ${mny(col)}</div></div>`});
   $("app").innerHTML=h;
 }
 function rSEdit(){
   const e=emps[cur-1];if(!e)return go("staff");const d=ded(e);
-  $("app").innerHTML=`<div class="card"><h3>${esc(e.name)}</h3><label>الراتب الشهري (د.ع)</label><input id="esal" type="number" value="${e.salary||0}"><label>الاستقطاع عن كل ساعة تأخير (د.ع)</label><input id="erate" type="number" value="${e.ratePerHour||0}"><div class="row"><div style="flex:1"><label>بداية الدوام</label><input id="efr" type="time" value="${e.shiftFrom}"></div><div style="flex:1"><label>نهاية الدوام</label><input id="eto" type="time" value="${e.shiftTo}"></div></div><label>الحالة</label><select id="eon"><option value="1"${e.onDuty?" selected":""}>ON — داخل العمل</option><option value="0"${e.onDuty?"":" selected"}>OFF — إجازة</option></select><button style="width:100%" onclick="saveEmp('${esc(e.name)}')">حفظ</button><button class="danger" onclick="delEmp('${esc(e.name)}',this)">🗑 حذف الموظف</button></div><div class="card"><b>الاستقطاعات الحالية: <span class="neg">${mny(d.tot)}</span></b>${dedList(d)}</div>`;
+  $("app").innerHTML=`<div class="card"><h3>${esc(e.name)}</h3><label>الراتب الشهري (د.ع)</label><input id="esal" type="number" value="${e.salary||0}"><label>الاستقطاع عن كل ساعة تأخير (د.ع)</label><input id="erate" type="number" value="${e.ratePerHour||0}"><div class="row"><div style="flex:1"><label>بداية الدوام</label><input id="efr" type="time" value="${e.shiftFrom}"></div><div style="flex:1"><label>نهاية الدوام</label><input id="eto" type="time" value="${e.shiftTo}"></div></div><label>الحالة</label><select id="eon"><option value="1"${e.onDuty?" selected":""}>ON — داخل العمل</option><option value="0"${e.onDuty?"":" selected"}>OFF — إجازة</option></select><button style="width:100%" onclick="saveEmp('${esc(e.name)}')">حفظ</button><button class="sec" style="width:100%;margin-top:8px" onclick="settleEmp('${esc(e.name)}',this)">📆 تصفية حساب الشهر (تصفير)</button><button class="danger" onclick="delEmp('${esc(e.name)}',this)">🗑 حذف الموظف</button></div><div class="card"><b>الاستقطاعات الحالية: <span class="neg">${mny(d.tot)}</span></b>${dedList(d)}</div>`;
 }
 async function saveEmp(name){playClick();await db.collection("employees").doc(name).update({salary:parseFloat($("esal").value)||0,ratePerHour:parseFloat($("erate").value)||0,shiftFrom:$("efr").value||"08:00",shiftTo:$("eto").value||"16:00",onDuty:$("eon").value=="1"});go("staff")}
+async function settleEmp(name,b){playClick();if(!b.dataset.c){b.dataset.c=1;b.textContent="اضغط مرة ثانية لتأكيد التصفير";return}await db.collection("employees").doc(name).update({settledAt:Date.now()});alert("تمت تصفية حساب الشهر بنجاح ✔");go("staff")}
 async function delEmp(name,b){playClick();if(!b.dataset.c){b.dataset.c=1;b.textContent="اضغط مرة ثانية للتأكيد";return}await db.collection("employees").doc(name).delete();go("staff")}
 function rPay(){
-  const e=me();if(!e)return;const d=ded(e),col=tasks.filter(t=>t.emp==e.name).reduce((s,t)=>s+(t.collectedAmount||0),0);
+  const e=me();if(!e)return;const d=ded(e),col=empCol(e);
   $("app").innerHTML=tabsHtml("pay")+stCard()+`<div class="stats"><div class="stat"><b>${mny(e.salary)}</b><span>الراتب</span></div><div class="stat"><b class="neg">${mny(d.tot)}</b><span>الاستقطاعات</span></div><div class="stat"><b>${mny(Math.max(0,(e.salary||0)-d.tot))}</b><span>المتبقي</span></div></div><div class="card"><b>💵 إجمالي المستلم من المشتركين</b><div style="font-size:20px;font-weight:700;color:var(--pri)">${mny(col)}</div></div><div class="card"><b>تفاصيل الاستقطاع</b>${dedList(d)}</div>`;
 }
 function rNotif(){
@@ -302,7 +323,7 @@ function rNotif(){
   $("app").innerHTML=h;
   if(e)db.collection("employees").doc(e.name).update({seenAt:Date.now()});
 }
-async function addAnn(){playClick();const v=$("at").value.trim();if(!v)return;const now=Date.now();await db.collection("announcements").doc(String(now)).set({at:now,text:v})}
+async function addAnn(){playClick();const v=$("at").value.trim();if(!v)return;const now=Date.now();await db.collection("announcements").doc(String(now)).set({at:now,text:v});fetch("https://alaneeq3.vercel.app/api/notify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({broadcast:true,title:"تنبيه من الإدارة — الأنيق",body:v})}).catch(()=>{});$("at").value=""}
 async function delAnn(id){playClick();await db.collection("announcements").doc(String(id)).delete()}
 
 try{const ss=JSON.parse(localStorage.getItem("alaneeq_sess")||"null");if(ss)user=ss}catch(e){}
