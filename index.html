@@ -26,6 +26,7 @@ header h1{font-size:19px;margin:0;font-weight:700}
 .lg{color:var(--pri)}
 button{font:inherit;cursor:pointer;border:0;border-radius:999px;padding:11px 20px;background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;font-weight:700;transition:transform .15s,opacity .15s}
 button:active{transform:scale(.97);opacity:.85}
+button:disabled{opacity:.5}
 button.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
 button.okbtn{background:var(--ok)}
 button.lnk{background:var(--card);color:var(--tx);border:1px solid var(--bd);padding:5px 14px;font-size:13px;font-weight:500}
@@ -71,6 +72,11 @@ a{color:var(--pri)}
 .acts{display:flex;gap:6px;align-items:center}
 .bdg{background:#dc2626;color:#fff;border-radius:999px;padding:0 6px;font-size:11px;margin-inline-start:4px}
 .nw{border-color:var(--pri)}.neg{color:#dc2626}
+.fs{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--bd)}
+.fs img{width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid var(--bd);cursor:pointer}
+.okc{color:var(--ok)}.wrc{color:var(--warn)}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:100;display:flex;align-items:center;justify-content:center}
+.ov img{max-width:96%;max-height:92%;border-radius:12px}
 </style>
 </head>
 <body>
@@ -170,11 +176,14 @@ function playClick(){
 const LOGO='<svg class="lg" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><circle class="rg" cx="32" cy="32" r="29" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 6"/><g fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" transform="translate(0 2)"><path class="w3" d="M12.9 26.9A27 27 0 0 1 51.1 26.9"/><path class="w2" d="M19.3 33.3A18 18 0 0 1 44.7 33.3"/><path class="w1" d="M25.6 39.6A9 9 0 0 1 38.4 39.6"/></g><circle class="dt" cx="32" cy="49" r="3.4" fill="currentColor"/></svg>';
 const ST=["جديدة","تم القبول","في الطريق","جاري العمل","تمت المهمة"];
 const NEXT=["قبول المهمة","في الطريق","جاري العمل","تمت المهمة"];
+const SLOTS=[["idFront","البطاقة الوطنية — الوجه الأمامي"],["idBack","البطاقة الوطنية — الوجه الخلفي"],["resFront","بطاقة السكن — الوجه الأمامي"],["resBack","بطاقة السكن — الوجه الخلفي"],["contract","صورة العقد"]];
 
 let emps=[], tasks=[], ann=[], cpass=null, am="emp", user=null, view="list", cur=null, q="", flt="all";
+let docs={}, docTask=null, docUnsub=null, fbusy="", pslot="";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const mny=x=>Math.round(x||0).toLocaleString("en")+" د.ع";
+const tyl=t=>t.type=="fiber"?"🌐 ضوئي":"📡 لاسلكي";
 function go(v,id){playClick();view=v;cur=id||null;render()}
 async function hash(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("alaneeq:"+t));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,"0")).join("")}
 function tm(v){const a=String(v||"08:00").split(":");return (+a[0])*60+(+a[1]||0)}
@@ -205,6 +214,7 @@ function hdr(){
 }
 function render(){
   hdr();
+  if(!user||view!="detail")watchDocs(null);
   if(!user){$("title").textContent="الأنيق";return renderAuth()}
   $("title").textContent=user.role=="company"?"الشركة":"الموظف: "+user.name;
   if(view=="notif")return rNotif();
@@ -235,7 +245,7 @@ function buildTaskCards(base){
   if(!l.length)return'<div class="empty">لا توجد مهام</div>';
   return l.slice().sort((a,b)=>b.id-a.id).map(t=>{
     const fee=(t.feeAmount>0||t.collectedAmount>0)?`<div class="mut" style="color:var(--pri)">💵 المطلوب: ${mny(t.feeAmount)} · المستلم: ${mny(t.collectedAmount)}</div>`:"";
-    return`<div class="card tc" onclick="go('detail',${t.id})"><div class="row"><b>${esc(t.name)}</b><span class="badge s${t.stage}">${ST[t.stage]}</span></div><div class="mut">📍 ${esc(t.addr)}</div><div class="mut">${user.role=="company"?"👷 "+esc(t.emp):"📞 "+esc(t.phone)}</div>${fee}${wn(t)}</div>`;
+    return`<div class="card tc" onclick="go('detail',${t.id})"><div class="row"><b>${esc(t.name)}</b><span class="badge s${t.stage}">${ST[t.stage]}</span></div><div class="mut">📍 ${esc(t.addr)}</div><div class="mut">${user.role=="company"?"👷 "+esc(t.emp):"📞 "+esc(t.phone)}</div><div class="mut" style="color:var(--pri)">${tyl(t)}</div>${fee}${wn(t)}</div>`;
   }).join("");
 }
 function renderListOnly(){
@@ -273,7 +283,7 @@ $("bk").onclick=()=>go(view=="sedit"?"staff":"list");
 $("bell").onclick=()=>go("notif");
 
 function renderNew(){
-  $("app").innerHTML=`<div class="card"><h3>مهمة جديدة</h3><label>اسم المشترك</label><input id="n"><label>رقم الهاتف</label><input id="p" type="tel"><label>العنوان</label><input id="ad"><label>وصف العطل / التنصيب</label><textarea id="d" rows="3"></textarea><label>مبلغ الصيانة المطلوب (د.ع)</label><input id="fee" type="number"><label>الموظف الميداني (المنصّب)</label><select id="e">${emps.map(x=>`<option>${esc(x.name)}</option>`).join("")}</select><div class="row"><button onclick="addTask()">إرسال المهمة</button><button class="sec" onclick="go('list')">إلغاء</button></div></div>`;
+  $("app").innerHTML=`<div class="card"><h3>مهمة جديدة</h3><label>اسم المشترك</label><input id="n"><label>رقم الهاتف</label><input id="p" type="tel"><label>العنوان</label><input id="ad"><label>وصف العطل / التنصيب</label><textarea id="d" rows="3"></textarea><label>مبلغ الصيانة المطلوب (د.ع)</label><input id="fee" type="number"><label>نوع الخدمة</label><select id="ty"><option value="wireless">📡 لاسلكي</option><option value="fiber">🌐 ضوئي</option></select><label>الموظف الميداني (المنصّب)</label><select id="e">${emps.map(x=>`<option>${esc(x.name)}</option>`).join("")}</select><div class="row"><button onclick="addTask()">إرسال المهمة</button><button class="sec" onclick="go('list')">إلغاء</button></div></div>`;
 }
 async function addTask(){
   playClick();const n=$("n").value.trim(),p=$("p").value.trim(),ad=$("ad").value.trim(),emp=$("e").value;
@@ -281,26 +291,97 @@ async function addTask(){
   const eObj=emps.find(x=>x.name==emp);
   await db.collection("tasks").doc(String(Date.now())).set({
     name:n,phone:p,addr:ad,desc:$("d").value.trim(),emp,stage:0,acceptedAt:0,
-    dk:eObj?active(eObj):false,feeAmount:parseFloat($("fee").value)||0,collectedAmount:0,comments:[]
+    dk:eObj?active(eObj):false,feeAmount:parseFloat($("fee").value)||0,collectedAmount:0,comments:[],
+    type:$("ty").value,fiberName:"",fiberPhone:""
   });
   fetch("https://alaneeq3.vercel.app/api/notify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({empName:emp,title:"مهمة جديدة — الأنيق",body:n+" | "+ad})}).catch(()=>{});
   go("list");
 }
+
+// ===== مستمسكات الضوئي =====
+function watchDocs(t){
+  if(t&&t.type=="fiber"){
+    if(docTask!==t.id){
+      if(docUnsub)docUnsub();
+      docTask=t.id;docs={};
+      docUnsub=db.collection("task_docs").where("taskId","==",t.id).onSnapshot(s=>{
+        docs={};s.docs.forEach(d=>{const x=d.data();docs[x.slot]=x.data});
+        if(view=="detail"&&cur==docTask)refreshDocs();
+      });
+    }
+  }else if(docUnsub){docUnsub();docUnsub=null;docTask=null;docs={}}
+}
+function slotsHtml(){
+  const emp=user.role=="emp",n=SLOTS.filter(s=>docs[s[0]]).length;
+  return`<div class="mut" style="margin:0 0 6px">${n}/5 صور</div>`+SLOTS.map(([k,l])=>{
+    const b=docs[k];
+    return`<div class="fs"><div style="flex:1"><div style="font-size:13px">${l}</div><div class="mut ${b?"okc":"wrc"}" style="margin:0">${b?"✔ مرفقة":"غير مرفقة"}</div></div>${b?`<img src="data:image/jpeg;base64,${b}" onclick="showImg('${k}')">`:""}${emp?`<button class="lnk" ${fbusy?"disabled":""} onclick="pickDoc('${k}')">${fbusy==k?"جاري الرفع...":b?"استبدال":"رفع"}</button>`:""}</div>`;
+  }).join("");
+}
+function refreshDocs(){const el=$("fdocs");if(el)el.innerHTML=slotsHtml()}
+function pickDoc(k){playClick();pslot=k;const i=$("fpick");if(i)i.click()}
+function compressImg(file){
+  return new Promise((res,rej)=>{
+    const u=URL.createObjectURL(file),im=new Image();
+    im.onload=()=>{
+      const s=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement("canvas");
+      c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);
+      c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+      URL.revokeObjectURL(u);
+      res(c.toDataURL("image/jpeg",0.55).split(",")[1]);
+    };
+    im.onerror=()=>rej(new Error("img"));
+    im.src=u;
+  });
+}
+async function onPick(inp){
+  const f=inp.files[0];inp.value="";
+  if(!f||!pslot)return;
+  const slot=pslot,tid=Number(cur);
+  fbusy=slot;refreshDocs();
+  try{
+    const b64=await compressImg(f);
+    await db.collection("task_docs").doc(tid+"_"+slot).set({taskId:tid,slot,data:b64});
+  }catch(e){alert("فشل رفع الصورة")}
+  fbusy="";refreshDocs();
+}
+function showImg(k){
+  const b=docs[k];if(!b)return;
+  const o=document.createElement("div");o.className="ov";
+  o.innerHTML=`<img src="data:image/jpeg;base64,${b}">`;
+  o.onclick=()=>o.remove();
+  document.body.appendChild(o);
+}
+async function saveFiber(id){
+  playClick();
+  await db.collection("tasks").doc(String(id)).update({fiberName:$("fnm").value.trim(),fiberPhone:$("fph").value.trim()});
+  alert("تم الحفظ ✔");
+}
+
 function renderDetail(){
   const t=tasks.find(x=>x.id==cur);if(!t)return go("list");
+  watchDocs(t);
   let h=`<button class="sec" onclick="go('list')" style="margin-bottom:12px">← رجوع</button><div class="card"><div class="row"><b>${esc(t.name)}</b><span class="badge s${t.stage}">${ST[t.stage]}</span></div>`;
   h+='<div class="steps">'+[1,2,3,4].map(i=>`<div class="sp${t.stage>=i?" on":""}"><i></i>${ST[i]}</div>`).join("")+'</div>';
   h+=`<p>📞 <a href="tel:${esc(t.phone)}">${esc(t.phone)}</a></p><p>📍 ${esc(t.addr)} — <a target="_blank" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(t.addr)}">الخريطة</a></p>`;
   if(t.gps)h+=`<p>🛰️ <a target="_blank" href="https://www.google.com/maps?q=${encodeURIComponent(t.gps)}">موقع الزيارة المسجل (GPS)</a></p>`;
   if(t.desc)h+=`<p>🔧 ${esc(t.desc)}</p>`;
-  h+=`<p class="mut">الموظف: ${esc(t.emp)}</p>`;
+  h+=`<p class="mut">الموظف: ${esc(t.emp)}</p><p class="mut" style="color:var(--pri)">النوع: ${tyl(t)}</p>`;
   if(user.role=="company")h+=`<button class="danger" onclick="delTask(${t.id},this)">🗑 حذف المهمة</button>`;
   if(user.role=="emp")h+=`<button class="sec" style="width:100%;margin-top:8px" onclick="saveGps(${t.id},this)">📍 تسجيل موقعي الحالي (GPS)</button>`;
   if(user.role=="emp"&&t.stage<4)h+=`<button style="width:100%;margin-top:8px" onclick="step(${t.id})">${NEXT[t.stage]}</button>`;
   h+=`</div><div class="card"><b>💵 أجور الصيانة والمبلغ المستلم</b><div class="stats" style="margin:10px 0"><div class="stat"><b>${mny(t.feeAmount)}</b><span>المحدد من الشركة</span></div><div class="stat"><b>${mny(t.collectedAmount)}</b><span>المستلم من المشترك</span></div></div>`;
   if(user.role=="company")h+=`<label>تعديل المبلغ المطلوب (د.ع)</label><input id="famt" type="number" value="${t.feeAmount||0}"><button onclick="saveFee(${t.id},'feeAmount','famt')">حفظ المبلغ المطلوب</button>`;
   else h+=`<label>كم استلمت من المشترك؟ (د.ع)</label><input id="camt" type="number" value="${t.collectedAmount||0}"><button class="okbtn" onclick="saveFee(${t.id},'collectedAmount','camt')">حفظ المبلغ المستلم</button>`;
-  h+=`</div><div class="card"><b>التعليقات</b>${(t.comments||[]).map(c=>`<div class="cm"><span class="mut">${esc(c.by)}:</span> ${esc(c.text)}</div>`).join("")||'<div class="mut">لا توجد تعليقات</div>'}<textarea id="c" rows="2" placeholder="اكتب تعليقاً..." style="margin-top:8px"></textarea><button onclick="addCm(${t.id})">إرسال</button></div>`;
+  h+=`</div>`;
+  if(t.type=="fiber"){
+    const emp=user.role=="emp";
+    h+=`<div class="card"><b>🌐 مستمسكات الضوئي</b>`;
+    if(emp)h+=`<label style="display:block;margin-top:10px">الاسم الرباعي للمشترك</label><input id="fnm" value="${esc(t.fiberName||"")}"><label>رقم هاتف المشترك</label><input id="fph" type="tel" value="${esc(t.fiberPhone||"")}"><button style="width:100%" onclick="saveFiber(${t.id})">حفظ البيانات</button>`;
+    else h+=`<p>الاسم الرباعي: ${esc(t.fiberName||"—")}</p><p>الهاتف: ${esc(t.fiberPhone||"—")}</p>`;
+    h+=`<div id="fdocs" style="margin-top:12px">${slotsHtml()}</div>${emp?'<input type="file" id="fpick" accept="image/*" hidden onchange="onPick(this)">':""}</div>`;
+  }
+  h+=`<div class="card"><b>التعليقات</b>${(t.comments||[]).map(c=>`<div class="cm"><span class="mut">${esc(c.by)}:</span> ${esc(c.text)}</div>`).join("")||'<div class="mut">لا توجد تعليقات</div>'}<textarea id="c" rows="2" placeholder="اكتب تعليقاً..." style="margin-top:8px"></textarea><button onclick="addCm(${t.id})">إرسال</button></div>`;
   $("app").innerHTML=h;
 }
 async function saveFee(id,field,inpId){playClick();const v=parseFloat($(inpId).value)||0;await db.collection("tasks").doc(String(id)).update({[field]:v})}
