@@ -136,11 +136,19 @@ async function syncWebPush(silent){
     const reg = await navigator.serviceWorker.register("./firebase-messaging-sw.js");
     const msg = firebase.messaging();
     const token = await msg.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
-    if(token && user?.name){
-      await db.collection("employees").doc(user.name).update({ webFcmToken: token });
-      localStorage.setItem("alaneeq_push_ok", "1");
-      render();
-      if(!silent) alert("تم تفعيل إشعارات الآيفون بنجاح ✔");
+    if(token && user){
+      const dup=await db.collection("employees").where("webFcmToken","==",token).get();
+      for(const d of dup.docs){
+        if(user.role=="company" || d.id!==user.name){
+          await db.collection("employees").doc(d.id).update({ webFcmToken: firebase.firestore.FieldValue.delete() });
+        }
+      }
+      if(user.role=="emp"){
+        await db.collection("employees").doc(user.name).update({ webFcmToken: token });
+        localStorage.setItem("alaneeq_push_ok", "1");
+        render();
+        if(!silent) alert("تم تفعيل إشعارات الآيفون بنجاح ✔");
+      }
     }
   }catch(e){ if(!silent) alert("تعذر التفعيل: " + e.message); }
 }
@@ -257,7 +265,7 @@ async function doAuth(){
   if(!e||e.passHash!=h){er.textContent="الاسم أو كلمة السر غير صحيحة";return}
   login("emp",n);
 }
-function login(r,n){user={role:r,name:n};view="list";localStorage.setItem("alaneeq_sess",JSON.stringify(user));render();if(r=="emp")syncWebPush(true)}
+function login(r,n){user={role:r,name:n};view="list";localStorage.setItem("alaneeq_sess",JSON.stringify(user));render();syncWebPush(true)}
 $("out").onclick=async()=>{playClick();if(user?.role=="emp"){await db.collection("employees").doc(user.name).update({webFcmToken:firebase.firestore.FieldValue.delete()}).catch(()=>{})}localStorage.removeItem("alaneeq_push_ok");user=null;view="list";localStorage.removeItem("alaneeq_sess");render()};
 $("bk").onclick=()=>go(view=="sedit"?"staff":"list");
 $("bell").onclick=()=>go("notif");
@@ -327,7 +335,7 @@ function rNotif(){
 async function addAnn(){playClick();const v=$("at").value.trim();if(!v)return;const now=Date.now();await db.collection("announcements").doc(String(now)).set({at:now,text:v});fetch("https://alaneeq3.vercel.app/api/notify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({broadcast:true,title:"تنبيه من الإدارة — الأنيق",body:v})}).catch(()=>{});$("at").value=""}
 async function delAnn(id){playClick();await db.collection("announcements").doc(String(id)).delete()}
 
-try{const ss=JSON.parse(localStorage.getItem("alaneeq_sess")||"null");if(ss){user=ss;if(ss.role=="emp")syncWebPush(true)}}catch(e){}
+try{const ss=JSON.parse(localStorage.getItem("alaneeq_sess")||"null");if(ss){user=ss;syncWebPush(true)}}catch(e){}
 db.collection("config").doc("company").onSnapshot(d=>{cpass=d.exists?d.data().cpass:null;render()});
 db.collection("employees").onSnapshot(s=>{emps=s.docs.map(d=>d.data());render()});
 let knownIds=null;
