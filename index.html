@@ -75,8 +75,11 @@ a{color:var(--pri)}
 .fs{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--bd)}
 .fs img{width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid var(--bd);cursor:pointer}
 .okc{color:var(--ok)}.wrc{color:var(--warn)}
-.ov{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:100;display:flex;align-items:center;justify-content:center}
-.ov img{max-width:96%;max-height:92%;border-radius:12px}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:100;display:flex;align-items:center;justify-content:center}
+.ov img{max-width:96%;max-height:78%;border-radius:12px}
+.ovt{position:absolute;top:calc(16px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;color:#fff;font-size:14px;font-weight:700;padding:0 16px}
+.ovb{position:absolute;bottom:calc(24px + env(safe-area-inset-bottom,0px));left:0;right:0;display:flex;gap:10px;justify-content:center}
+.ovb button.sec{color:#fff;border-color:rgba(255,255,255,.6)}
 #ld{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 38%,#12306b 0%,#0a1a3d 45%,#050b1c 100%);color:#fff;transition:opacity .6s ease,visibility .6s;padding-top:env(safe-area-inset-top,0px)}
 #ld.hide{opacity:0;visibility:hidden}
 .ld-logo{position:relative;width:210px;height:210px;animation:ldin .9s cubic-bezier(.2,.8,.2,1) both}
@@ -395,11 +398,33 @@ async function onPick(inp){
   }catch(e){alert("فشل رفع الصورة")}
   fbusy="";refreshDocs();
 }
+function slotLabel(k){const s=SLOTS.find(x=>x[0]==k);return s?s[1]:""}
+function b64ToFile(b,name){
+  const bin=atob(b),a=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
+  return new File([a],name,{type:"image/jpeg"});
+}
+// تنزيل الصورة: على الآيفون تفتح قائمة المشاركة (احفظ الصورة)، وعلى غيره تنزل مباشرة
+async function dlImg(k){
+  playClick();
+  const b=docs[k];if(!b)return;
+  const name="alaneeq_"+docTask+"_"+k+".jpg";
+  try{
+    const f=b64ToFile(b,name);
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}
+    const u=URL.createObjectURL(f),a=document.createElement("a");
+    a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),4000);
+  }catch(e){
+    if(e&&e.name=="AbortError")return;
+    alert("تعذر التنزيل");
+  }
+}
 function showImg(k){
   const b=docs[k];if(!b)return;
   const o=document.createElement("div");o.className="ov";
-  o.innerHTML=`<img src="data:image/jpeg;base64,${b}">`;
-  o.onclick=()=>o.remove();
+  o.innerHTML=`<div class="ovt">${esc(slotLabel(k))}</div><img src="data:image/jpeg;base64,${b}"><div class="ovb"><button onclick="dlImg('${k}')">⬇ تنزيل</button><button class="sec" onclick="this.closest('.ov').remove()">إغلاق</button></div>`;
+  o.onclick=e=>{if(e.target===o||e.target.tagName=="IMG")o.remove()};
   document.body.appendChild(o);
 }
 async function saveFiber(id){
