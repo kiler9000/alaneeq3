@@ -266,7 +266,7 @@ async function doAuth(){
   login("emp",n);
 }
 function login(r,n){user={role:r,name:n};view="list";localStorage.setItem("alaneeq_sess",JSON.stringify(user));render();syncWebPush(true)}
-$("out").onclick=async()=>{playClick();if(user?.role=="emp"){await db.collection("employees").doc(user.name).update({webFcmToken:firebase.firestore.FieldValue.delete()}).catch(()=>{})}localStorage.removeItem("alaneeq_push_ok");user=null;view="list";localStorage.removeItem("alaneeq_sess");render()};
+$("out").onclick=async()=>{playClick();if(user?.role=="emp"){await db.collection("employees").doc(user.name).update({webFcmToken:firebase.firestore.FieldValue.delete()}).catch(()=>{});try{const tk=await firebase.messaging().getToken({vapidKey:VAPID_KEY});if(tk){const dup=await db.collection("employees").where("webFcmToken","==",tk).get();for(const d of dup.docs)await d.ref.update({webFcmToken:firebase.firestore.FieldValue.delete()})}}catch(e){}}try{await firebase.messaging().deleteToken()}catch(e){}localStorage.removeItem("alaneeq_push_ok");user=null;view="list";localStorage.removeItem("alaneeq_sess");render()};
 $("bk").onclick=()=>go(view=="sedit"?"staff":"list");
 $("bell").onclick=()=>go("notif");
 
